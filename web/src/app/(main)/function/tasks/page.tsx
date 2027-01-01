@@ -170,7 +170,11 @@ import {
   concurrencySettingsDialogReducer,
   initialConcurrencySettingsDialogState,
 } from "./_state/concurrency-settings-dialog.reducer";
-import { createTaskSheetReducer, initialCreateTaskSheetState } from "./_state/create-task-sheet.reducer";
+import {
+  type CreateTaskForm,
+  createTaskSheetReducer,
+  initialCreateTaskSheetState,
+} from "./_state/create-task-sheet.reducer";
 import { initialTaskArchivesPanelState, taskArchivesPanelReducer } from "./_state/task-archives-panel.reducer";
 import { bulkControlling, initTasksPageState, moveTaskCategory, tasksPageReducer } from "./_state/tasks-page.reducer";
 import { loadWorkerMemoryProfiles } from "./_state/worker-memory-profiles";
@@ -2798,6 +2802,77 @@ function SourceTaskPicker({
   );
 }
 
+// CopyFromTaskPicker prefills the create-task form from an existing task (goal + scope/network
+// config only — never its LLM config, credentials, description or results). It is a one-shot action
+// picker: selecting a task fires onCopy and nothing is kept selected, since it mutates the form rather
+// than recording a relationship (that is SourceTaskPicker's job). The form stays fully editable and
+// nothing starts until the user clicks Create.
+function CopyFromTaskPicker({
+  tasks,
+  onCopy,
+  busy,
+  portalContainer,
+}: {
+  tasks: Task[];
+  onCopy: (taskID: string) => void;
+  busy: boolean;
+  portalContainer?: React.RefObject<HTMLElement | null>;
+}) {
+  const [inputValue, setInputValue] = React.useState("");
+  const tasksByID = React.useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
+  const taskIDs = React.useMemo(() => tasks.map((task) => task.id), [tasks]);
+
+  return (
+    <Combobox
+      items={taskIDs}
+      itemToStringValue={(taskID) => {
+        const task = tasksByID.get(taskID);
+        return task ? `${task.id} ${task.description} ${task.goal}` : taskID;
+      }}
+      multiple
+      value={[]}
+      onValueChange={(next: string[]) => {
+        // Used as a single-shot action: take the just-picked id, copy from it, keep nothing selected.
+        const picked = next[next.length - 1];
+        if (picked) onCopy(picked);
+        setInputValue("");
+      }}
+      inputValue={inputValue}
+      onInputValueChange={setInputValue}
+    >
+      <ComboboxChips>
+        <ComboboxValue>{null}</ComboboxValue>
+        <ComboboxChipsInput
+          id="copy-from-task"
+          placeholder={busy ? t("Copying settings…") : t("Search a task to copy its goal & scope")}
+          disabled={busy}
+        />
+      </ComboboxChips>
+      <ComboboxContent portalContainer={portalContainer}>
+        <ComboboxEmpty>{t("No matching tasks")}</ComboboxEmpty>
+        <ComboboxList>
+          {(taskID) => {
+            const task = tasksByID.get(taskID);
+            return (
+              <ComboboxItem key={taskID} value={taskID}>
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium text-sm">
+                      #{taskID} · {task?.description ?? t("Unknown task")}
+                    </p>
+                    {task?.goal && <p className="truncate text-muted-foreground text-xs">{task.goal}</p>}
+                  </div>
+                  {task && <StatusBadge domain="task" value={task.status} />}
+                </div>
+              </ComboboxItem>
+            );
+          }}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  );
+}
+
 // CategoryPicker is the single-category picker in the create-task form: search existing categories; typing a name not in the
 // library and pressing Enter (or clicking "Create" in the dropdown) creates the category on the fly and selects it; the selection shows as a removable tag. Categories are
 // global resources, so creating one here is equivalent to creating it manually in "Category management". Only one category is allowed.
@@ -3516,6 +3591,53 @@ function CreateTaskSheet({
   const heavyDraftOpen = React.useRef(false);
   heavyDraftOpen.current = open && workerMemoryProfile === "heavy";
 
+  // Copy-from-task: fetch an existing task's goal + scope/network config and prefill the form.
+  // Two reads (full goal + task-level intercept rules); a copySeq ref drops a stale response when
+  // the user triggers another copy mid-fetch. Only goal/scope/network + how-it-runs config is taken —
+  // never the source's name, description, LLM config, credentials, or results — and nothing auto-starts.
+  const [copyingFrom, setCopyingFrom] = React.useState(false);
+  const copySeq = React.useRef(0);
+  const copyFromTask = React.useCallback(
+    async (taskID: string) => {
+      const seq = ++copySeq.current;
+      setCopyingFrom(true);
+      try {
+        const [task, rules] = await Promise.all([api.task(taskID), api.taskInterceptRules(taskID)]);
+        if (seq !== copySeq.current) return; // a newer copy superseded this one
+        const heavyAvailable = state.options.workerMemoryProfiles.heavyAvailable;
+        const patch: Partial<CreateTaskForm> = {
+          goal: task.goal ?? "",
+          companyIDs: task.company_ids ?? [],
+          interceptRules: rules.map((r) => ({
+            action: r.action ?? "block",
+            kind: r.kind,
+            pattern: r.pattern,
+            note: r.note,
+            enabled: r.enabled,
+          })),
+          // target_gate reads back as a resolved boolean, so the original "auto" cannot be recovered;
+          // carry the task's effective on/off instead (it re-derives the same way under the copied scope).
+          targetGateMode: task.target_gate ? "on" : "off",
+          taskMode: (task.task_mode as TaskMode) ?? "goal",
+          coverageEnabled: task.coverage_enabled ?? true,
+          turbo: task.turbo ?? true,
+          // Keep "heavy" only where this runner still advertises it; otherwise fall back to standard.
+          workerMemoryProfile: task.worker_memory_profile === "heavy" && heavyAvailable ? "heavy" : "standard",
+        };
+        if (task.coverage_profile) patch.coverageProfile = task.coverage_profile as CoverageProfile;
+        dispatch({ type: "copiedFromTask", patch });
+        toast.success(t("Copied goal & scope from #{id}", { id: taskID }));
+      } catch (e) {
+        if (seq === copySeq.current) {
+          toast.error(t("Failed to copy from task: {error}", { error: (e as Error).message }));
+        }
+      } finally {
+        if (seq === copySeq.current) setCopyingFrom(false);
+      }
+    },
+    [state.options.workerMemoryProfiles.heavyAvailable],
+  );
+
   const refreshWorkerMemoryProfiles = React.useCallback(() => {
     return loadWorkerMemoryProfiles(capabilitySeq, dispatch, (failed) => {
       if (!heavyDraftOpen.current) return;
@@ -3675,6 +3797,20 @@ function CreateTaskSheet({
               }}
               portalContainer={sheetContentRef}
             />
+            <Field>
+              <FieldLabel htmlFor="copy-from-task">{t("Copy from an existing task")}</FieldLabel>
+              <CopyFromTaskPicker
+                tasks={tasks}
+                busy={copyingFrom}
+                onCopy={copyFromTask}
+                portalContainer={sheetContentRef}
+              />
+              <FieldDescription>
+                {t(
+                  "Prefill the goal and the allow-IP / scope / network settings from another task. Everything stays editable and nothing starts until you click Create; the source task's prompt, credentials and results are not copied.",
+                )}
+              </FieldDescription>
+            </Field>
             <div className="grid gap-2">
               <Label htmlFor="name">{t("Name (optional)")}</Label>
               <Input

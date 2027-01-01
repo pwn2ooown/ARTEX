@@ -1,4 +1,10 @@
 {
+  "Copy from an existing task": "Mevcut bir görevden kopyala",
+  "Search a task to copy its goal & scope": "Hedefini ve kapsamını kopyalamak için bir görev ara",
+  "Copying settings…": "Ayarlar kopyalanıyor…",
+  "Prefill the goal and the allow-IP / scope / network settings from another task. Everything stays editable and nothing starts until you click Create; the source task's prompt, credentials and results are not copied.": "Hedefi ve allow-IP / kapsam / ağ ayarlarını başka bir görevden önceden doldurur. Her şey düzenlenebilir kalır ve Oluştur'a tıklayana kadar hiçbir şey başlamaz; kaynak görevin istemi, kimlik bilgileri ve sonuçları kopyalanmaz.",
+  "Copied goal & scope from #{id}": "Hedef ve kapsam #{id} görevinden kopyalandı",
+  "Failed to copy from task: {error}": "Görevden kopyalama başarısız: {error}",
   "Exhausted": "Tükendi",
   "Filter by status": "Duruma göre filtrele",
   "No workers with this status.": "Bu durumda worker yok.",

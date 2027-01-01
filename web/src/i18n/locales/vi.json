@@ -1,4 +1,10 @@
 {
+  "Copy from an existing task": "Sao chép từ tác vụ hiện có",
+  "Search a task to copy its goal & scope": "Tìm tác vụ để sao chép mục tiêu & phạm vi",
+  "Copying settings…": "Đang sao chép cài đặt…",
+  "Prefill the goal and the allow-IP / scope / network settings from another task. Everything stays editable and nothing starts until you click Create; the source task's prompt, credentials and results are not copied.": "Điền sẵn mục tiêu và các cài đặt allow-IP / phạm vi / mạng từ một tác vụ khác. Mọi thứ vẫn có thể chỉnh sửa và không có gì khởi chạy cho đến khi bạn nhấn Tạo; lời nhắc, thông tin đăng nhập và kết quả của tác vụ nguồn không được sao chép.",
+  "Copied goal & scope from #{id}": "Đã sao chép mục tiêu & phạm vi từ #{id}",
+  "Failed to copy from task: {error}": "Không sao chép được từ tác vụ: {error}",
   "Exhausted": "Đã cạn",
   "Filter by status": "Lọc theo trạng thái",
   "No workers with this status.": "Không có worker ở trạng thái này.",

@@ -1,4 +1,10 @@
 {
+  "Copy from an existing task": "Copiar de uma tarefa existente",
+  "Search a task to copy its goal & scope": "Busque uma tarefa para copiar seu objetivo e escopo",
+  "Copying settings…": "Copiando configurações…",
+  "Prefill the goal and the allow-IP / scope / network settings from another task. Everything stays editable and nothing starts until you click Create; the source task's prompt, credentials and results are not copied.": "Preenche o objetivo e as configurações de allow-IP / escopo / rede de outra tarefa. Tudo permanece editável e nada inicia até você clicar em Criar; o prompt, as credenciais e os resultados da tarefa de origem não são copiados.",
+  "Copied goal & scope from #{id}": "Objetivo e escopo copiados de #{id}",
+  "Failed to copy from task: {error}": "Falha ao copiar da tarefa: {error}",
   "Exhausted": "Esgotado",
   "Filter by status": "Filtrar por status",
   "No workers with this status.": "Nenhum worker com este status.",

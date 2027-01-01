@@ -101,6 +101,7 @@ export type CreateTaskSheetAction =
   | { type: "openChanged"; open: boolean }
   | { type: "formFieldChanged"; patch: Partial<CreateTaskForm> }
   | { type: "templateApplied"; template: CreateTaskTemplate }
+  | { type: "copiedFromTask"; patch: Partial<CreateTaskForm> }
   | { type: "credentialAdded" }
   | { type: "credentialChanged"; index: number; patch: Partial<TaskCredentialInput> }
   | { type: "credentialRemoved"; index: number }
@@ -185,6 +186,12 @@ export function createTaskSheetReducer(
     case "templateApplied":
       // A template replaces the description, so the uploaded-files note no longer applies.
       return { ...withForm(state, action.template), upload: { ...state.upload, count: 0 } };
+    case "copiedFromTask":
+      // Prefill the goal + scope/network config from an existing task. The patch is a
+      // plain merge (no mode-coupling) so copied taskMode/coverage/worker-memory values
+      // land exactly as the source had them; the handler already resolved heavy→standard.
+      // Description and uploads are deliberately not copied, so leave upload.count intact.
+      return withForm(state, action.patch);
     case "credentialAdded":
       return withForm(state, {
         credentials: [...state.form.credentials, { domain: "", username: "", password: "", note: "" }],

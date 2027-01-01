@@ -1,4 +1,10 @@
 {
+  "Copy from an existing task": "从现有任务复制",
+  "Search a task to copy its goal & scope": "搜索要复制目标与范围的任务",
+  "Copying settings…": "正在复制设置…",
+  "Prefill the goal and the allow-IP / scope / network settings from another task. Everything stays editable and nothing starts until you click Create; the source task's prompt, credentials and results are not copied.": "从另一个任务预填目标与 allow-IP／范围／网络设置。所有字段仍可编辑，点击“创建”前不会启动；来源任务的提示词、凭证与结果不会被复制。",
+  "Copied goal & scope from #{id}": "已从 #{id} 复制目标与范围",
+  "Failed to copy from task: {error}": "从任务复制失败：{error}",
   "Exhausted": "已用尽",
   "Filter by status": "按状态筛选",
   "No workers with this status.": "没有此状态的 Worker。",

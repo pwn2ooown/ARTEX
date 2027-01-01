@@ -1,4 +1,10 @@
 {
+  "Copy from an existing task": "Salin dari tugas yang ada",
+  "Search a task to copy its goal & scope": "Cari tugas untuk menyalin tujuan & cakupannya",
+  "Copying settings…": "Menyalin pengaturan…",
+  "Prefill the goal and the allow-IP / scope / network settings from another task. Everything stays editable and nothing starts until you click Create; the source task's prompt, credentials and results are not copied.": "Mengisi otomatis tujuan dan pengaturan allow-IP / cakupan / jaringan dari tugas lain. Semuanya tetap dapat diedit dan tidak ada yang dimulai sampai Anda mengklik Buat; prompt, kredensial, dan hasil tugas sumber tidak disalin.",
+  "Copied goal & scope from #{id}": "Tujuan & cakupan disalin dari #{id}",
+  "Failed to copy from task: {error}": "Gagal menyalin dari tugas: {error}",
   "Exhausted": "Habis",
   "Filter by status": "Filter menurut status",
   "No workers with this status.": "Tidak ada worker dengan status ini.",
