@@ -1,4 +1,10 @@
 {
+  "Task execution limits": "Batas eksekusi tugas",
+  "Throttle how work runs: how many tasks run at once, and how large a task's undispatched intent backlog may grow before the planner must drain it.": "Atur laju eksekusi kerja: berapa banyak tugas berjalan sekaligus, dan seberapa besar backlog intent yang belum didistribusikan sebuah tugas boleh tumbuh sebelum planner harus menguranginya.",
+  "Task execution limits saved": "Batas eksekusi tugas disimpan",
+  "Open-intent backlog cap": "Batas backlog intent terbuka",
+  "Off by default. When on, the planner stops adding intents and the dreamer pauses once a task's open (undispatched) frontier reaches the limit, so intent production can't outrun the workers. Seed, human and main-agent intents are never blocked.": "Nonaktif secara default. Saat aktif, planner berhenti menambah intent dan dreamer berhenti sementara begitu frontier terbuka (belum didistribusikan) sebuah tugas mencapai batas, sehingga produksi intent tidak melampaui worker. Intent seed, manusia, dan main-agent tidak pernah diblokir.",
+  "Max open intents per task": "Maks. intent terbuka per tugas",
   "Copy from an existing task": "Salin dari tugas yang ada",
   "Search a task to copy its goal & scope": "Cari tugas untuk menyalin tujuan & cakupannya",
   "Copying settings…": "Menyalin pengaturan…",

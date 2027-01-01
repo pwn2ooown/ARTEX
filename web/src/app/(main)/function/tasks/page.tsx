@@ -1137,7 +1137,7 @@ function SortableTaskHead({
 function ConcurrencySettingsDialog() {
   const [state, dispatch] = React.useReducer(concurrencySettingsDialogReducer, initialConcurrencySettingsDialogState);
   const { open } = state;
-  const { enabled, limit } = state.form;
+  const { enabled, limit, intentCapEnabled, intentCapLimit } = state.form;
   const { pending: loading } = state.requests.load;
   const { pending: saving } = state.requests.save;
 
@@ -1149,7 +1149,12 @@ function ConcurrencySettingsDialog() {
       .then((settings) => {
         dispatch({
           type: "settingsLoaded",
-          form: { enabled: !!settings.task_concurrency_enabled, limit: String(settings.task_concurrency_limit ?? 5) },
+          form: {
+            enabled: !!settings.task_concurrency_enabled,
+            limit: String(settings.task_concurrency_limit ?? 5),
+            intentCapEnabled: !!settings.intent_cap_enabled,
+            intentCapLimit: String(settings.intent_cap_limit ?? 80),
+          },
         });
       })
       .catch(() => {
@@ -1160,14 +1165,16 @@ function ConcurrencySettingsDialog() {
 
   async function save() {
     const nextLimit = Math.max(1, Math.floor(Number(limit) || 5));
+    const nextIntentCap = Math.max(1, Math.floor(Number(intentCapLimit) || 80));
     dispatch({ type: "request/started", key: "save" });
     try {
-      await api.setSettings({ task_concurrency_enabled: enabled, task_concurrency_limit: nextLimit });
-      toast.success(
-        enabled
-          ? t("Concurrency limit enabled: at most {count} tasks can run simultaneously", { count: nextLimit })
-          : t("Task concurrency limit disabled"),
-      );
+      await api.setSettings({
+        task_concurrency_enabled: enabled,
+        task_concurrency_limit: nextLimit,
+        intent_cap_enabled: intentCapEnabled,
+        intent_cap_limit: nextIntentCap,
+      });
+      toast.success(t("Task execution limits saved"));
       dispatch({ type: "openChanged", open: false });
     } catch (error) {
       toast.error(t("Save failed: {error}", { error: (error as Error).message }));
@@ -1185,10 +1192,10 @@ function ConcurrencySettingsDialog() {
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{t("Task concurrency limit")}</DialogTitle>
+          <DialogTitle>{t("Task execution limits")}</DialogTitle>
           <DialogDescription>
             {t(
-              "Limit how many tasks can run simultaneously. Once the limit is reached, new tasks queue in creation order and start automatically as slots free up.",
+              "Throttle how work runs: how many tasks run at once, and how large a task's undispatched intent backlog may grow before the planner must drain it.",
             )}
           </DialogDescription>
         </DialogHeader>
@@ -1219,6 +1226,38 @@ function ConcurrencySettingsDialog() {
               />
             </div>
           )}
+          <div className="grid gap-5 border-t pt-5">
+            <div className="flex items-center justify-between gap-4">
+              <div className="grid gap-1">
+                <Label htmlFor="intent-cap-enabled">{t("Open-intent backlog cap")}</Label>
+                <span className="text-muted-foreground text-xs">
+                  {t(
+                    "Off by default. When on, the planner stops adding intents and the dreamer pauses once a task's open (undispatched) frontier reaches the limit, so intent production can't outrun the workers. Seed, human and main-agent intents are never blocked.",
+                  )}
+                </span>
+              </div>
+              <Switch
+                id="intent-cap-enabled"
+                checked={intentCapEnabled}
+                onCheckedChange={(checked) => dispatch({ type: "formChanged", patch: { intentCapEnabled: checked } })}
+                disabled={loading}
+              />
+            </div>
+            {intentCapEnabled && (
+              <div className="grid gap-2">
+                <Label htmlFor="intent-cap-limit">{t("Max open intents per task")}</Label>
+                <Input
+                  id="intent-cap-limit"
+                  type="number"
+                  min={1}
+                  className="w-32"
+                  value={intentCapLimit}
+                  onChange={(event) => dispatch({ type: "formChanged", patch: { intentCapLimit: event.target.value } })}
+                  disabled={loading}
+                />
+              </div>
+            )}
+          </div>
         </div>
         <DialogFooter>
           <DialogClose asChild>

@@ -5282,6 +5282,10 @@ func (s *Server) settingsPayloadContext(ctx context.Context) map[string]any {
 	if concLimit == 0 {
 		concLimit = defaultConcurrencyLimit // when off, still echo a sane default to the UI
 	}
+	intentCapOn, intentCapLimit := s.m.IntentCap()
+	if intentCapLimit == 0 {
+		intentCapLimit = defaultIntentCapLimit // when off, still echo a sane default to the UI
+	}
 	limits := notifyLimits(s.m.pg)
 	var egressUpstreamProxyConfigured *bool
 	if s.sandboxMode == sandbox.ModeRequired && s.sandboxClient != nil {
@@ -5319,6 +5323,8 @@ func (s *Server) settingsPayloadContext(ctx context.Context) map[string]any {
 		"workers":                          s.m.Workers(),                 // number of concurrent worker agents (default 3); applies to tasks started afterwards
 		"task_concurrency_enabled":         concOn,                        // task concurrency cap switch (default off)
 		"task_concurrency_limit":           concLimit,                     // max simultaneously running tasks (default 5 when enabled)
+		"intent_cap_enabled":               intentCapOn,                   // open-intent backlog cap switch (default off)
+		"intent_cap_limit":                 intentCapLimit,                // max undispatched (open) intents per task (default 80 when enabled)
 		// LLM failover pool. Default off; when on, agents on the global active profile automatically
 		// switch to the next profile when the current one is unavailable. bind_fallback only matters when the pool is on (default off).
 		"llm_pool_enabled":       s.m.LLMPoolEnabled(),
@@ -5403,6 +5409,9 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		// task concurrency cap: max simultaneously "running" tasks. Off = unlimited; on, new tasks beyond the cap queue and start automatically as slots free up.
 		ConcurrencyEnabled *bool `json:"task_concurrency_enabled"`
 		ConcurrencyLimit   *int  `json:"task_concurrency_limit"`
+		// open-intent backlog cap: max undispatched (open) intents per task. Off = unlimited; on, the planner's add_intent is refused and the dreamer skips passes once the frontier hits the limit (seed/human/main-agent intents are never capped). Read live, so it applies to running tasks.
+		IntentCapEnabled *bool `json:"intent_cap_enabled"`
+		IntentCapLimit   *int  `json:"intent_cap_limit"`
 		// LLM failover pool switch + the "fall back to the pool chain even when a bound profile fails" switch. Both need the
 		// provider chain rebuilt to take effect, via the changed → applyLLM path below.
 		LLMPoolEnabled      *bool `json:"llm_pool_enabled"`
@@ -5574,6 +5583,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	update := settingsUpdate{
 		values: values, concurrencyOn: req.ConcurrencyEnabled, concurrencyLimit: req.ConcurrencyLimit,
+		intentCapOn: req.IntentCapEnabled, intentCapLimit: req.IntentCapLimit,
 		llmRecord: req.LLMRecord, trafficCapture: req.TrafficCapture, globalProxy: req.GlobalProxy,
 		webSearchOn: req.WebSearchEnabled, webSearchBackend: req.WebSearchBackend, webSearchProxy: req.WebSearchProxy,
 		braveKey: req.BraveKey, tavilyKey: req.TavilyKey, keenableKey: req.KeenableKey,

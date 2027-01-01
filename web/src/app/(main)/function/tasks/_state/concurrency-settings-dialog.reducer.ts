@@ -11,6 +11,10 @@ export type ConcurrencySettingsForm = {
   enabled: boolean;
   /** Raw input value; parsed and clamped on save. */
   limit: string;
+  /** Open-intent backlog cap: refuse the planner's add_intent and skip dreamer passes once a task's open frontier reaches the limit (seed/human/main-agent intents are exempt). */
+  intentCapEnabled: boolean;
+  /** Raw input value; parsed and clamped on save. */
+  intentCapLimit: string;
 };
 
 export type ConcurrencySettingsRequest = "load" | "save";
@@ -29,7 +33,7 @@ export type ConcurrencySettingsDialogAction =
 
 export const initialConcurrencySettingsDialogState: ConcurrencySettingsDialogState = {
   open: false,
-  form: { enabled: false, limit: "5" },
+  form: { enabled: false, limit: "5", intentCapEnabled: false, intentCapLimit: "80" },
   requests: createRequests(["load", "save"]),
 };
 

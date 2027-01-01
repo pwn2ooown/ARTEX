@@ -1,4 +1,10 @@
 {
+  "Task execution limits": "Görev yürütme sınırları",
+  "Throttle how work runs: how many tasks run at once, and how large a task's undispatched intent backlog may grow before the planner must drain it.": "İşin nasıl çalıştığını kısıtlar: aynı anda kaç görev çalışır ve bir görevin dağıtılmamış intent birikimi, planlayıcı onu boşaltmak zorunda kalmadan önce ne kadar büyüyebilir.",
+  "Task execution limits saved": "Görev yürütme sınırları kaydedildi",
+  "Open-intent backlog cap": "Açık intent birikimi sınırı",
+  "Off by default. When on, the planner stops adding intents and the dreamer pauses once a task's open (undispatched) frontier reaches the limit, so intent production can't outrun the workers. Seed, human and main-agent intents are never blocked.": "Varsayılan olarak kapalı. Açıkken, bir görevin açık (dağıtılmamış) frontier'ı sınıra ulaştığında planlayıcı intent eklemeyi durdurur ve dreamer duraklatılır; böylece intent üretimi worker'ları geçemez. Seed, insan ve main-agent intent'leri hiçbir zaman engellenmez.",
+  "Max open intents per task": "Görev başına maksimum açık intent",
   "Copy from an existing task": "Mevcut bir görevden kopyala",
   "Search a task to copy its goal & scope": "Hedefini ve kapsamını kopyalamak için bir görev ara",
   "Copying settings…": "Ayarlar kopyalanıyor…",

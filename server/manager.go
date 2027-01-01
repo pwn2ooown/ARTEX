@@ -518,6 +518,15 @@ const (
 	// Task concurrency cap: switch + limit. Off by default; when on the default limit is 5 (see defaultConcurrencyLimit).
 	settingConcurrencyOn    = "task_concurrency_enabled"
 	settingConcurrencyLimit = "task_concurrency_limit"
+	// Open-intent backlog cap: switch + limit. Off by default; when on the default
+	// limit is defaultIntentCapLimit. Bounds the number of undispatched (state='open')
+	// intents per task: once the frontier reaches the limit the planner's add_intent is
+	// refused and the dreamer skips its pass, so intent production can't outrun the fixed
+	// worker drain. Seed/human/main-agent intents are never capped (gated on
+	// origin="planner"). Read live at each producer call, so a change applies to a
+	// running task without a restart — unlike settingWorkers, read once at task launch.
+	settingIntentCapOn    = "intent_cap_enabled"
+	settingIntentCapLimit = "intent_cap_limit"
 	// Experimental: noa model-driven context compaction (norma v0.4.0). Off by default —
 	// when on, the four agent kinds wired into the platform (planner/worker/main
 	// agent/chat) have context compaction taken over by noa, replacing the built-in compaction. Read once per run; toggling affects only runs started afterwards.
@@ -544,6 +553,11 @@ const (
 	// defaultConcurrencyLimit is the simultaneous-running-task cap when the feature
 	// is enabled but no explicit limit was saved.
 	defaultConcurrencyLimit = 5
+	// defaultIntentCapLimit is the per-task open-intent backlog cap when the feature
+	// is enabled but no explicit limit was saved. Roomy enough for a broad frontier,
+	// low enough to stop a runaway (hundreds of open intents against a few workers).
+	// The operator tunes it per installation; this is only the enabled-but-unset value.
+	defaultIntentCapLimit = 80
 )
 
 var heavyConcurrencyWarnOnce sync.Once
@@ -594,6 +608,30 @@ func (m *Manager) HeavyConcurrencyLimit() int {
 // SetConcurrency persists the running-task concurrency cap. limit<1 becomes defaultConcurrencyLimit.
 func (m *Manager) SetConcurrency(enabled bool, limit int) error {
 	_, err := m.saveSettings(context.Background(), settingsUpdate{concurrencyOn: &enabled, concurrencyLimit: &limit})
+	return err
+}
+
+// IntentCap returns whether the per-task open-intent backlog cap is enabled and its
+// limit (default defaultIntentCapLimit when enabled but unset). limit is always >=1
+// when enabled. Read live at each intent producer (planner add_intent, dreamer pass),
+// so a change applies to a running task without a restart.
+func (m *Manager) IntentCap() (enabled bool, limit int) {
+	on, _, _ := m.pg.GetSetting(settingIntentCapOn)
+	if strings.TrimSpace(on) != "true" {
+		return false, 0
+	}
+	limit = defaultIntentCapLimit
+	if v, ok, _ := m.pg.GetSetting(settingIntentCapLimit); ok {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n >= 1 {
+			limit = n
+		}
+	}
+	return true, limit
+}
+
+// SetIntentCap persists the open-intent backlog cap. limit<1 becomes defaultIntentCapLimit.
+func (m *Manager) SetIntentCap(enabled bool, limit int) error {
+	_, err := m.saveSettings(context.Background(), settingsUpdate{intentCapOn: &enabled, intentCapLimit: &limit})
 	return err
 }
 
@@ -979,6 +1017,8 @@ type settingsUpdate struct {
 	values           map[string]string
 	concurrencyOn    *bool
 	concurrencyLimit *int
+	intentCapOn      *bool
+	intentCapLimit   *int
 	noise            *egress.Profile
 	llmRecord        *bool
 	trafficCapture   *bool
@@ -1007,7 +1047,7 @@ func (m *Manager) saveSettings(ctx context.Context, u settingsUpdate) (browserSy
 	}
 	for key, v := range map[string]*bool{
 		settingLLMRecord: u.llmRecord, settingTrafficCapture: u.trafficCapture, settingWebSearchOn: u.webSearchOn,
-		settingConcurrencyOn: u.concurrencyOn,
+		settingConcurrencyOn: u.concurrencyOn, settingIntentCapOn: u.intentCapOn,
 	} {
 		if v != nil {
 			values[key] = strconv.FormatBool(*v)
@@ -1019,6 +1059,13 @@ func (m *Manager) saveSettings(ctx context.Context, u settingsUpdate) (browserSy
 			limit = defaultConcurrencyLimit
 		}
 		values[settingConcurrencyLimit] = strconv.Itoa(limit)
+	}
+	if u.intentCapLimit != nil {
+		limit := *u.intentCapLimit
+		if limit < 1 {
+			limit = defaultIntentCapLimit
+		}
+		values[settingIntentCapLimit] = strconv.Itoa(limit)
 	}
 	if u.webSearchBackend != nil {
 		backend := strings.TrimSpace(*u.webSearchBackend)

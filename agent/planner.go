@@ -46,6 +46,7 @@ type Planner struct {
 	webSearch         WebSearchOpts                          // web_search tool backend selection (off by default)
 	workDir           string                                 // shared work dir (surfaced in prompt as artifact-output target)
 	injectConstraints func() bool                            // resolver: inject task operation constraints into system prompt? (nil = yes)
+	intentCapFn       func() (bool, int)                     // resolver: open-intent backlog cap (enabled, limit); nil = unlimited. Gates the planner's add_intent.
 	nonStreamingFn    func() bool                            // resolver: use non-streaming (Complete) path? (nil = streaming)
 	noaEnabledFn      func() bool                            // resolver: use experimental noa compaction? (nil = off)
 	maxTokensFn       func() int                             // resolver: per-reply output cap (nil/0 = send no cap)
@@ -161,6 +162,10 @@ func (p *Planner) SetWebSearch(o WebSearchOpts) { p.webSearch = o }
 // constraints get injected into the planner system prompt. Read per round so the
 // settings toggle takes effect without rebuilding the agent. nil = inject (default).
 func (p *Planner) SetConstraintInject(fn func() bool) { p.injectConstraints = fn }
+
+// SetIntentCap wires the open-intent backlog cap resolver into each planning round's
+// ToolSet, so the planner's add_intent is refused once the frontier is full. nil = unlimited.
+func (p *Planner) SetIntentCap(fn func() (bool, int)) { p.intentCapFn = fn }
 
 // SetLessonsBlock sets the raw RSI evidence block. Empty disables it. Plan()
 // frames it as data. The server renders it from outcome records; it is never
@@ -853,6 +858,7 @@ func (p *Planner) planOnce(ctx context.Context, taskID int64, as *db.AssetStore,
 	tsx.SetTaskID(taskID)
 	tsx.SetProxy(p.proxyAddr, p.proxyCACert)
 	tsx.SetStatefulGuard(intercept.StatefulGuardFromContext(ctx))
+	tsx.SetIntentCap(p.intentCapFn) // open-intent backlog cap for add_intent (nil = unlimited)
 	tsx.SetCoverageEnabled(coverageOn(as, taskID))
 	tsx.killWork = p.killWork   // enable kill_work tool (nil = unavailable)
 	tsx.steerWork = p.steerWork // enable steer_work tool (nil = unavailable)

@@ -1,4 +1,10 @@
 {
+  "Task execution limits": "Giới hạn thực thi tác vụ",
+  "Throttle how work runs: how many tasks run at once, and how large a task's undispatched intent backlog may grow before the planner must drain it.": "Điều tiết cách công việc chạy: bao nhiêu tác vụ chạy cùng lúc, và tồn đọng intent chưa điều phối của một tác vụ có thể lớn đến đâu trước khi planner phải rút bớt.",
+  "Task execution limits saved": "Đã lưu giới hạn thực thi tác vụ",
+  "Open-intent backlog cap": "Giới hạn tồn đọng intent đang mở",
+  "Off by default. When on, the planner stops adding intents and the dreamer pauses once a task's open (undispatched) frontier reaches the limit, so intent production can't outrun the workers. Seed, human and main-agent intents are never blocked.": "Tắt theo mặc định. Khi bật, planner ngừng thêm intent và dreamer tạm dừng ngay khi frontier đang mở (chưa điều phối) của một tác vụ chạm giới hạn, để việc tạo intent không vượt quá worker. Intent seed, con người và main-agent không bao giờ bị chặn.",
+  "Max open intents per task": "Số intent đang mở tối đa mỗi tác vụ",
   "Copy from an existing task": "Sao chép từ tác vụ hiện có",
   "Search a task to copy its goal & scope": "Tìm tác vụ để sao chép mục tiêu & phạm vi",
   "Copying settings…": "Đang sao chép cài đặt…",

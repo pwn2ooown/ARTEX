@@ -101,6 +101,7 @@ func (s *Server) orchestrationTools() []actool.CoreTool {
 		s.toolSpawnTask(),
 		s.toolPauseTask(),
 		s.toolGetTaskGraph(),
+		s.toolQueueStatus(),
 		s.toolListTaskFindings(),
 		s.toolAddHint(),
 		s.toolGetWorkerTrace(),
@@ -918,6 +919,67 @@ func (s *Server) toolGetTaskGraph() actool.CoreTool {
 		})
 }
 
+func (s *Server) toolQueueStatus() actool.CoreTool {
+	return roTool("queue_status",
+		"Audit the work queue of the given task (select via task_id): how many exploration intents are undispatched vs in flight vs finished, against how many workers drain them and the open-intent backlog cap. "+
+			"Returns {task_id, open, ready, running, done, workers, intent_cap:{enabled,limit}}: open = undispatched intents in the frontier (ready = open and due now), running = intents a worker is executing, done = finished, workers = the concurrent worker count that drains the queue, intent_cap = the per-task open-backlog ceiling (when enabled, the planner's add_intent is refused and the dreamer skips passes once open reaches limit; seed/human/main-agent intents are exempt). "+
+			"Use it to see whether the frontier is outrunning the workers before dispatching more — a large open count against few workers means drain, don't add.",
+		objSchema(map[string]any{"task_id": strParam("task id")}, "task_id"),
+		func(ctx context.Context, in json.RawMessage) (actool.Result, error) {
+			var head struct {
+				TaskID string `json:"task_id"`
+			}
+			_ = json.Unmarshal(in, &head)
+			taskID := strings.TrimSpace(head.TaskID)
+			if taskID == "" {
+				return actool.Errorf("task_id is required"), nil
+			}
+			if err := s.taskAccessAllowedByCaller(ctx, taskID, false); err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
+			if s.m == nil {
+				return actool.Errorf("task not found: " + head.TaskID), nil
+			}
+			t, ok := s.m.Task(taskID)
+			if !ok {
+				return actool.Errorf("task not found: " + head.TaskID), nil
+			}
+			if t.ID != taskID {
+				if err := s.taskAccessAllowedByCaller(ctx, t.ID, false); err != nil {
+					return actool.Errorf(err.Error()), nil
+				}
+			}
+			if t.Store == nil {
+				return actool.Errorf("task has no exploration store"), nil
+			}
+			running, ready, err := t.Store.WorkerLoad()
+			if err != nil {
+				return actool.Errorf("queue read failed: " + err.Error()), nil
+			}
+			open, err := t.Store.CountOpenIntents()
+			if err != nil {
+				return actool.Errorf("queue read failed: " + err.Error()), nil
+			}
+			done, err := t.Store.CountFinishedIntents()
+			if err != nil {
+				return actool.Errorf("queue read failed: " + err.Error()), nil
+			}
+			capEnabled, capLimit := s.m.IntentCap()
+			return jsonResult(map[string]any{
+				"task_id": t.ID,
+				"open":    open,
+				"ready":   ready,
+				"running": running,
+				"done":    done,
+				"workers": s.m.Workers(),
+				"intent_cap": map[string]any{
+					"enabled": capEnabled,
+					"limit":   capLimit,
+				},
+			})
+		})
+}
+
 func (s *Server) toolListTaskFindings() actool.CoreTool {
 	return roTool("list_task_findings", "Read the confirmed vulnerabilities of the given task (with flags/PoCs; each carries id/task_id/intent_id/vulnclass/severity/summary/status), selecting the task via task_id.",
 		objSchema(map[string]any{"task_id": strParam("task id")}, "task_id"),
@@ -1095,6 +1157,13 @@ func (s *Server) seedOrchestrationTools() {
 		bindings := autoAgents
 		if t.Name() == "bind_finding_traffic" {
 			bindings = json.RawMessage(`["reporter"]`)
+		}
+		if t.Name() == "queue_status" {
+			// Queue-depth / backlog audit is for the operator-facing agents: the main
+			// agent (per-task human chat) and the planner each read their own task; the
+			// auto orchestrator reads any task it can reach. Each passes
+			// taskAccessAllowedByCaller for the task_id it queries.
+			bindings = json.RawMessage(`["auto","mainagent","planner"]`)
 		}
 		_ = s.m.PG().SeedTool(t.Name(), t.Description(), schema, bindings)
 	}

@@ -326,7 +326,19 @@ func (s *Server) startDreamer() {
 
 func (s *Server) dreamerTaskEligible(t *Task) bool {
 	l := t.lifecycleSnapshot()
-	return !l.Paused && !l.Queued && s.dreamerEngineReady(t.ID, l.Status)
+	if l.Paused || l.Queued || !s.dreamerEngineReady(t.ID, l.Status) {
+		return false
+	}
+	// Open-intent backlog cap: skip the whole dreamer pass (and its LLM spend) while the
+	// frontier is already full. The dreamer is a net intent producer, so running it over
+	// the cap would only emit writebacks the planner-side cap then rejects. Skipped passes
+	// resume automatically once workers drain the backlog below the limit. Default off.
+	if enabled, limit := s.m.IntentCap(); enabled && t.Store != nil {
+		if open, err := t.Store.CountOpenIntents(); err == nil && open >= limit {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Server) dreamerEngineReady(id, status string) bool {

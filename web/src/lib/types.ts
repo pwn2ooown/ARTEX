@@ -1147,6 +1147,9 @@ export interface Settings {
   // Task concurrency cap: max simultaneously "running" tasks. Off = unlimited; on, new tasks beyond the limit queue and start automatically when a slot frees up.
   task_concurrency_enabled?: boolean; // false by default
   task_concurrency_limit?: number; // defaults to 5 when enabled
+  // Open-intent backlog cap: max undispatched (open) intents per task. Off = unlimited; on, the planner's add_intent is refused and the dreamer skips passes once a task's open frontier reaches the limit (seed/human/main-agent intents are exempt). Read live, so it applies to running tasks.
+  intent_cap_enabled?: boolean; // false by default
+  intent_cap_limit?: number; // defaults to 80 when enabled
   // LLM pooling (failover). Off by default; when on, an agent with "no model specified"
   // automatically switches to the next profile when the current one is unavailable (out of balance / dead key / rate limited / service error).
   llm_pool_enabled?: boolean; // false by default

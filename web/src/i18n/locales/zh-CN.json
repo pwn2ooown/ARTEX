@@ -1,4 +1,10 @@
 {
+  "Task execution limits": "任务执行限制",
+  "Throttle how work runs: how many tasks run at once, and how large a task's undispatched intent backlog may grow before the planner must drain it.": "节流工作的执行方式：同时执行多少任务，以及单个任务未派发的 intent 积压在规划器必须消化前可增长到多大。",
+  "Task execution limits saved": "已保存任务执行限制",
+  "Open-intent backlog cap": "开放 intent 积压上限",
+  "Off by default. When on, the planner stops adding intents and the dreamer pauses once a task's open (undispatched) frontier reaches the limit, so intent production can't outrun the workers. Seed, human and main-agent intents are never blocked.": "默认关闭。开启后，一旦任务的开放（未派发）frontier 达到上限，规划器会停止新增 intent、dreamer 会暂停，让 intent 的生产速度不会超过 worker。种子、人工与主 agent 的 intent 永远不会被阻挡。",
+  "Max open intents per task": "每个任务的最大开放 intent 数",
   "Copy from an existing task": "从现有任务复制",
   "Search a task to copy its goal & scope": "搜索要复制目标与范围的任务",
   "Copying settings…": "正在复制设置…",

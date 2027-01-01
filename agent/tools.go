@@ -175,8 +175,12 @@ type ToolSet struct {
 	ts                 *db.ExplorationStore
 	statefulGuard      *intercept.StatefulTargetGuard
 	strictGateConstant *bool
-	ctfMode            bool // task in ctf mode: no reporter agent runs
-	worker             string
+	// intentCapFn, if set, resolves the open-intent backlog cap (enabled, limit) live
+	// at add_intent time. nil or disabled = unlimited. Only planner-origin intents are
+	// gated by it; seed/human/main-agent add_intent is exempt (see addOneIntent).
+	intentCapFn func() (bool, int)
+	ctfMode     bool // task in ctf mode: no reporter agent runs
+	worker      string
 	// resolvedTools is the set of tool names left after this run's tool
 	// resolution (AugmentTools). nil means availability is unknown (cross-task
 	// delegation or direct test calls), so hint text omits tool names.
@@ -333,6 +337,9 @@ func (t *ToolSet) SetStatefulGuard(g *intercept.StatefulTargetGuard) { t.statefu
 
 // SetGateConstantStrict overrides per-task strict vs shadow mode for gate_constant.
 func (t *ToolSet) SetGateConstantStrict(strict bool) { t.strictGateConstant = &strict }
+
+// SetIntentCap wires the open-intent backlog cap resolver (read live per add_intent).
+func (t *ToolSet) SetIntentCap(fn func() (bool, int)) { t.intentCapFn = fn }
 
 func (t *ToolSet) statefulLeaseOverview() []intercept.LeaseStatus {
 	if !intercept.StatefulGuardEnabled() || t.statefulGuard == nil || t.taskID <= 0 {
@@ -2631,6 +2638,17 @@ func (t *ToolSet) addOneIntent(it intentItem) (int64, error) {
 	origin := "planner"
 	if t.worker == "human" { // the chat of a person: not ranked with the planner's work
 		origin = t.worker
+	}
+	// Open-intent backlog cap: refuse planner-origin intents once the frontier is full,
+	// so the planner can't outrun the fixed worker drain. Seed/human/main-agent intents
+	// (origin != "planner") are never capped. The count is re-read per item, so a single
+	// add_intent batch is gated item-by-item rather than all passing one stale count.
+	if origin == "planner" && t.intentCapFn != nil {
+		if enabled, limit := t.intentCapFn(); enabled {
+			if open, cerr := t.ts.CountOpenIntents(); cerr == nil && open >= limit {
+				return 0, fmt.Errorf("open-intent backlog cap reached (%d/%d open): the frontier is full — dispatch ready work, or steer/kill stale work to drain it, then add more; if nothing is ready and real prerequisites remain, call report_planning_wait. Do not keep adding intents while at the cap", open, limit)
+			}
+		}
 	}
 	id, err := t.ts.AddIntent(payload, priority, anchors, origin)
 	if err != nil {

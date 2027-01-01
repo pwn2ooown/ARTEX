@@ -1,4 +1,10 @@
 {
+  "Task execution limits": "Limites de execução de tarefas",
+  "Throttle how work runs: how many tasks run at once, and how large a task's undispatched intent backlog may grow before the planner must drain it.": "Controla como o trabalho roda: quantas tarefas rodam ao mesmo tempo e quanto o backlog de intents não despachados de uma tarefa pode crescer antes de o planejador ter de drená-lo.",
+  "Task execution limits saved": "Limites de execução de tarefas salvos",
+  "Open-intent backlog cap": "Limite de backlog de intents abertos",
+  "Off by default. When on, the planner stops adding intents and the dreamer pauses once a task's open (undispatched) frontier reaches the limit, so intent production can't outrun the workers. Seed, human and main-agent intents are never blocked.": "Desativado por padrão. Quando ativado, o planejador para de adicionar intents e o dreamer pausa assim que o frontier aberto (não despachado) de uma tarefa atinge o limite, para que a produção de intents não ultrapasse os workers. Intents de seed, humano e main-agent nunca são bloqueados.",
+  "Max open intents per task": "Máx. de intents abertos por tarefa",
   "Copy from an existing task": "Copiar de uma tarefa existente",
   "Search a task to copy its goal & scope": "Busque uma tarefa para copiar seu objetivo e escopo",
   "Copying settings…": "Copiando configurações…",
