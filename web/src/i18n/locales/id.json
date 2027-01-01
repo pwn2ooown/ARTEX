@@ -1,4 +1,7 @@
 {
+  "Exhausted": "Habis",
+  "Filter by status": "Filter menurut status",
+  "No workers with this status.": "Tidak ada worker dengan status ini.",
   "Tool, command, reason, task…": "Alat, perintah, alasan, tugas…",
   "- removed": "- dihapus",
   "-1 = a broken stream goes straight to the outer intent rerun": "-1 = aliran yang terputus langsung diteruskan ke rerun intent luar",

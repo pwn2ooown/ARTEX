@@ -1,4 +1,7 @@
 {
+  "Exhausted": "Esgotado",
+  "Filter by status": "Filtrar por status",
+  "No workers with this status.": "Nenhum worker com este status.",
   "Tool, command, reason, task…": "Ferramenta, comando, motivo, tarefa…",
   "- removed": "- removido",
   "-1 = a broken stream goes straight to the outer intent rerun": "-1 = um stream interrompido vai direto para a nova execução externa da intenção",
