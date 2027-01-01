@@ -1,4 +1,7 @@
 {
+  "Queued; the main agent will answer it in order": "Masuk antrean; agen utama akan menjawabnya secara berurutan",
+  "The main agent is running; your message will be queued. /btw asks a side question now…": "Agen utama sedang berjalan; pesan Anda akan diantrekan. /btw mengajukan pertanyaan sampingan sekarang…",
+  "Queue message": "Antrekan pesan",
   "Task execution limits": "Batas eksekusi tugas",
   "Throttle how work runs: how many tasks run at once, and how large a task's undispatched intent backlog may grow before the planner must drain it.": "Atur laju eksekusi kerja: berapa banyak tugas berjalan sekaligus, dan seberapa besar backlog intent yang belum didistribusikan sebuah tugas boleh tumbuh sebelum planner harus menguranginya.",
   "Task execution limits saved": "Batas eksekusi tugas disimpan",

@@ -1501,7 +1501,10 @@ export function SessionsTab({
     const text = input.trim();
     const atts = attachments;
     if (side.handleCommand(text, () => dispatch({ type: "inputChanged", input: "" }))) return;
-    if ((!text && atts.length === 0) || sending || mainBusy) return;
+    // A message sent while the agent is busy is queued server-side (FIFO) rather
+    // than rejected, so mainBusy no longer blocks the send; `sending` still guards
+    // against firing a second POST while this one is in flight.
+    if ((!text && atts.length === 0) || sending) return;
     // No optimistic echo: the backend persists+broadcasts the human turn before it
     // returns, so it streams back over SSE (worker="mainagent") with its real DB
     // seq — the transcript renders it from server data like every other step. Clear
@@ -1512,6 +1515,12 @@ export function SessionsTab({
       .chat(text, taskId, atts.length > 0 ? atts : undefined, active.seg ?? 0)
       .then(({ mode }) => {
         chatStatusRequestRef.current++;
+        if (mode === "queued") {
+          // A turn is already running; this one waits its turn. Leave chatRunning
+          // as is — the queued message will run when the current turn finishes.
+          toast.success(t("Queued; the main agent will answer it in order"));
+          return;
+        }
         dispatch({ type: "mainChanged", patch: { chatRunning: mode === "llm" } });
       })
       .catch((e) => {
@@ -2028,7 +2037,7 @@ export function SessionsTab({
                     aria-label={t("Message the main agent")}
                     placeholder={
                       mainBusy
-                        ? t("The main agent is running; type /btw to ask a side question…")
+                        ? t("The main agent is running; your message will be queued. /btw asks a side question now…")
                         : t("Message the main agent; @ to reference findings, assets, and more…")
                     }
                     value={input}
@@ -2052,14 +2061,21 @@ export function SessionsTab({
                     >
                       {uploading ? <Loader2Icon className="animate-spin" /> : <PaperclipIcon />}
                     </InputGroupButton>
-                    {mainBusy && isBtwCommand(input) && (
-                      <InputGroupButton size="icon-xs" onClick={send} aria-label={t("Send side question")}>
-                        <ArrowUpIcon />
-                      </InputGroupButton>
-                    )}
-                    {mainBusy ? (
+                    {/* Send always shows: while the agent is busy it queues the
+                        message (FIFO) instead of starting a turn. */}
+                    <InputGroupButton
+                      className="ms-auto"
+                      size="icon-xs"
+                      variant="default"
+                      onClick={send}
+                      disabled={(!input.trim() && attachments.length === 0) || sending}
+                      title={mainBusy ? t("Queue message") : t("Send message")}
+                      aria-label={mainBusy ? t("Queue message") : t("Send message")}
+                    >
+                      {sending ? <Loader2Icon className="animate-spin" /> : <ArrowUpIcon />}
+                    </InputGroupButton>
+                    {mainBusy && (
                       <InputGroupButton
-                        className="ms-auto"
                         size="icon-xs"
                         variant="destructive"
                         onClick={stop}
@@ -2068,18 +2084,6 @@ export function SessionsTab({
                         aria-label={t("Stop current execution")}
                       >
                         {stopping ? <Loader2Icon className="animate-spin" /> : <SquareIcon />}
-                      </InputGroupButton>
-                    ) : (
-                      <InputGroupButton
-                        className="ms-auto"
-                        size="icon-xs"
-                        variant="default"
-                        onClick={send}
-                        disabled={(!input.trim() && attachments.length === 0) || sending}
-                        title={t("Send message")}
-                        aria-label={t("Send message")}
-                      >
-                        {sending ? <Loader2Icon className="animate-spin" /> : <ArrowUpIcon />}
                       </InputGroupButton>
                     )}
                   </InputGroupAddon>

@@ -1,4 +1,7 @@
 {
+  "Queued; the main agent will answer it in order": "已加入佇列；主代理會依序回覆",
+  "The main agent is running; your message will be queued. /btw asks a side question now…": "主代理執行中；你的訊息將進入佇列。/btw 可立即提出側問…",
+  "Queue message": "訊息加入佇列",
   "Task execution limits": "任務執行限制",
   "Throttle how work runs: how many tasks run at once, and how large a task's undispatched intent backlog may grow before the planner must drain it.": "節流工作的執行方式：同時執行多少任務，以及單一任務未派發的 intent 積壓在規劃器必須消化前可成長到多大。",
   "Task execution limits saved": "已儲存任務執行限制",

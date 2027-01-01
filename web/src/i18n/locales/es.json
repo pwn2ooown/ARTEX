@@ -1,4 +1,7 @@
 {
+  "Queued; the main agent will answer it in order": "En cola; el agente principal la responderá en orden",
+  "The main agent is running; your message will be queued. /btw asks a side question now…": "El agente principal está en ejecución; tu mensaje se pondrá en cola. /btw hace una pregunta lateral ahora…",
+  "Queue message": "Poner mensaje en cola",
   "Task execution limits": "Límites de ejecución de tareas",
   "Throttle how work runs: how many tasks run at once, and how large a task's undispatched intent backlog may grow before the planner must drain it.": "Regula cómo se ejecuta el trabajo: cuántas tareas corren a la vez y cuánto puede crecer el backlog de intents sin despachar de una tarea antes de que el planificador deba drenarlo.",
   "Task execution limits saved": "Límites de ejecución de tareas guardados",

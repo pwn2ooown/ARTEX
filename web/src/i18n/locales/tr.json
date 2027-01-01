@@ -1,4 +1,7 @@
 {
+  "Queued; the main agent will answer it in order": "Sıraya alındı; ana aracı sırayla yanıtlayacak",
+  "The main agent is running; your message will be queued. /btw asks a side question now…": "Ana aracı çalışıyor; mesajınız sıraya alınacak. /btw şimdi bir yan soru sorar…",
+  "Queue message": "Mesajı sıraya al",
   "Task execution limits": "Görev yürütme sınırları",
   "Throttle how work runs: how many tasks run at once, and how large a task's undispatched intent backlog may grow before the planner must drain it.": "İşin nasıl çalıştığını kısıtlar: aynı anda kaç görev çalışır ve bir görevin dağıtılmamış intent birikimi, planlayıcı onu boşaltmak zorunda kalmadan önce ne kadar büyüyebilir.",
   "Task execution limits saved": "Görev yürütme sınırları kaydedildi",

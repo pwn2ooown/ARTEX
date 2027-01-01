@@ -1,4 +1,7 @@
 {
+  "Queued; the main agent will answer it in order": "Đã đưa vào hàng đợi; tác nhân chính sẽ trả lời theo thứ tự",
+  "The main agent is running; your message will be queued. /btw asks a side question now…": "Tác nhân chính đang chạy; tin nhắn của bạn sẽ được xếp hàng đợi. /btw đặt câu hỏi phụ ngay…",
+  "Queue message": "Xếp tin nhắn vào hàng đợi",
   "Task execution limits": "Giới hạn thực thi tác vụ",
   "Throttle how work runs: how many tasks run at once, and how large a task's undispatched intent backlog may grow before the planner must drain it.": "Điều tiết cách công việc chạy: bao nhiêu tác vụ chạy cùng lúc, và tồn đọng intent chưa điều phối của một tác vụ có thể lớn đến đâu trước khi planner phải rút bớt.",
   "Task execution limits saved": "Đã lưu giới hạn thực thi tác vụ",

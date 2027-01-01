@@ -237,7 +237,7 @@ func (s *Server) bridgeText(ctx context.Context, req chatbridge.Request) string 
 	})
 	switch {
 	case errors.Is(err, errTaskChatBusy):
-		return "The main agent of task #" + t.ID + " is still answering the previous message. Send yours again when that answer arrives."
+		return "The main agent of task #" + t.ID + " has a full message queue. Wait for it to catch up, then send yours again."
 	case err != nil:
 		return "Task #" + t.ID + " cannot take messages now: " + err.Error() + "."
 	}
@@ -246,6 +246,11 @@ func (s *Server) bridgeText(ctx context.Context, req chatbridge.Request) string 
 		// The rule handler answers with counts it wrote itself; it is still
 		// filtered like any reply, with the task's credentials masked.
 		return chatbridge.SafeText(ruleReply, s.bridgeTaskSecrets(t.ID), chatBridgeAnswerRunes)
+	}
+	if mode == "queued" {
+		// The agent was busy; this message was queued and its answer will follow
+		// in order once the current turn (and any earlier queued ones) finish.
+		return "Queued for the main agent of task #" + t.ID + "; it answers messages in order, and this answer will follow here."
 	}
 	return "Sent to the main agent of task #" + t.ID + ". Its answer will follow here."
 }

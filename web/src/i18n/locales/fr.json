@@ -1,4 +1,7 @@
 {
+  "Queued; the main agent will answer it in order": "Mis en file d'attente ; l'agent principal y répondra dans l'ordre",
+  "The main agent is running; your message will be queued. /btw asks a side question now…": "L'agent principal est en cours d'exécution ; votre message sera mis en file d'attente. /btw pose une question annexe maintenant…",
+  "Queue message": "Mettre le message en file d'attente",
   "Task execution limits": "Limites d'exécution des tâches",
   "Throttle how work runs: how many tasks run at once, and how large a task's undispatched intent backlog may grow before the planner must drain it.": "Régule l'exécution du travail : combien de tâches s'exécutent en même temps, et jusqu'où le backlog d'intents non distribués d'une tâche peut croître avant que le planificateur ne doive le vider.",
   "Task execution limits saved": "Limites d'exécution des tâches enregistrées",

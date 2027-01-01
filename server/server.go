@@ -177,6 +177,15 @@ type Server struct {
 	// that turn, never one accepted after a Resume.
 	chatTurn    map[string]uint64
 	chatTurnSeq uint64
+	// chatQueue holds human turns that arrived while the task's main agent was
+	// already busy (or while the queue was still draining). Guarded by chatMu.
+	// Turns drain strictly FIFO from finishTaskChat via pumpChatQueue, each one
+	// re-running full slot admission. In-memory only, like chatBusy and triggerQ:
+	// a restart drops pending turns. chatPumping serializes the drain so only one
+	// pump runs per task. Bounded by chatQueueCap so a flood of messages cannot
+	// itself become the runaway backlog this release is trying to prevent.
+	chatQueue   map[string][]taskChatTurn
+	chatPumping map[string]bool
 	// Includes retest sandbox cleanup before shutdown.
 	conversationWG sync.WaitGroup
 	// pausedSandboxSeen records when the sandbox reaper first observed a paused
@@ -287,7 +296,8 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		log.Fatalf("[auth] JWT key: %v", err)
 	}
 	s := &Server{m: m, engine: NewEngine(m), ctx: ctx, skillDir: skillDir, jwtKey: key, chatBusy: map[string]bool{},
-		chatCancel: map[string]context.CancelCauseFunc{}, chatTurn: map[string]uint64{}, triggerQ: map[string][]triggeredRun{},
+		chatCancel: map[string]context.CancelCauseFunc{}, chatTurn: map[string]uint64{},
+		chatQueue: map[string][]taskChatTurn{}, chatPumping: map[string]bool{}, triggerQ: map[string][]triggeredRun{},
 		triggerActive: map[string]int{}, triggerCfg: map[string]triggerBehavior{},
 		profChatAgents: map[int64]*agent.ChatAgent{},
 		provByProfile:  map[int64]*provEntry{},
@@ -5917,6 +5927,11 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 202, map[string]any{"status": "accepted", "mode": "llm"})
 		return
 	}
+	if mode == "queued" {
+		// The main agent is busy; this turn was queued and will run in order.
+		writeJSON(w, 202, map[string]any{"status": "queued", "mode": "queued"})
+		return
+	}
 	writeJSON(w, 200, map[string]any{"reply": reply, "mode": "rule"})
 }
 
@@ -5938,6 +5953,11 @@ var (
 	errTaskChatDeleting = errors.New("task is being deleted; cannot send a new message")
 	errTaskChatBusy     = errors.New("the main agent is still processing the previous message, please wait")
 )
+
+// chatQueueCap bounds the per-task FIFO queue of human main-agent turns. A turn
+// that arrives when the queue is already this deep is refused (HTTP 409) rather
+// than enqueued, so a burst of messages cannot grow without bound.
+const chatQueueCap = 8
 
 // The scheduler lock protects this check through chatBusy publication. Chat on
 // a stopped task borrows a slot for just this turn, without resuming it.
@@ -5970,12 +5990,14 @@ func (s *Server) lockChatAdmission(t *Task, heavy bool) (func(), error) {
 	return unlock, nil
 }
 
-// startTaskChat admits one turn for t's main agent. With an LLM it starts the
-// turn in the background and returns mode "llm"; the steps and the answer
+// admitTaskChatTurn admits one turn for t's main agent. With an LLM it starts
+// the turn in the background and returns mode "llm"; the steps and the answer
 // stream to the web UI as activity, and turn.Done receives the answer. Without
 // one it answers with the rule handler and returns mode "rule" and the reply.
-// It fails with errTaskChatDeleting or errTaskChatBusy.
-func (s *Server) startTaskChat(t *Task, turn taskChatTurn) (mode, reply string, err error) {
+// It fails with errTaskChatDeleting or errTaskChatBusy. Callers go through
+// startTaskChat, which queues a turn that hits errTaskChatBusy; the queue drain
+// (pumpChatQueue) calls this directly so a lost admission race re-queues instead.
+func (s *Server) admitTaskChatTurn(t *Task, turn taskChatTurn) (mode, reply string, err error) {
 	heavyChat := t.isHeavy()
 	stopGen := t.stopGen.Load()
 	useLLM := s.taskRuntimeAvailable(t, "mainagent")
@@ -6121,6 +6143,126 @@ func (s *Server) startTaskChat(t *Task, turn taskChatTurn) (mode, reply string, 
 	return "rule", reply, nil
 }
 
+// startTaskChat is the entry point for a human turn (the web chat handler and
+// the chat bridge). When the task's main agent is idle it admits the turn at
+// once. When a turn is already running, the queue is still draining, or other
+// turns are already queued, it appends this turn to the per-task FIFO queue
+// (bounded by chatQueueCap) and returns mode "queued"; the queue drains in order
+// from finishTaskChat. It returns errTaskChatBusy only when the queue is full,
+// and passes through the deleting / no-slot errors from admitTaskChatTurn.
+func (s *Server) startTaskChat(t *Task, turn taskChatTurn) (mode, reply string, err error) {
+	// Admit directly only when the task is fully idle for chat — nothing running,
+	// nothing draining, nothing already queued — so a queued turn can never jump
+	// ahead of an earlier one (strict FIFO).
+	s.chatMu.Lock()
+	inflight := s.chatBusy[t.ID] || s.chatPumping[t.ID] || len(s.chatQueue[t.ID]) > 0
+	s.chatMu.Unlock()
+	if !inflight {
+		mode, reply, err = s.admitTaskChatTurn(t, turn)
+		if !errors.Is(err, errTaskChatBusy) {
+			return mode, reply, err
+		}
+		// Lost the race: a turn was admitted between the check and admission.
+		// Fall through and queue behind it.
+	}
+	if qerr := s.enqueueChatTurn(t.ID, turn); qerr != nil {
+		return "", "", qerr
+	}
+	go s.pumpChatQueue(t.ID)
+	return "queued", "", nil
+}
+
+// enqueueChatTurn appends a turn to the task's bounded FIFO chat queue,
+// returning errTaskChatBusy when the queue is already full.
+func (s *Server) enqueueChatTurn(taskID string, turn taskChatTurn) error {
+	s.chatMu.Lock()
+	defer s.chatMu.Unlock()
+	if len(s.chatQueue[taskID]) >= chatQueueCap {
+		return errTaskChatBusy
+	}
+	if s.chatQueue == nil {
+		s.chatQueue = map[string][]taskChatTurn{}
+	}
+	s.chatQueue[taskID] = append(s.chatQueue[taskID], turn)
+	return nil
+}
+
+// pumpChatQueue drains the task's FIFO chat queue. chatPumping serializes it so
+// only one pump runs per task. It stops when the task becomes busy (the running
+// turn's finishTaskChat re-pumps), when the queue empties, or when the task is
+// gone. A turn that loses the admission race is put back at the head; a turn the
+// task can no longer accept (deleting / terminal / no slot) is dropped with an
+// error turn recorded and its Done fired so the user — and any bridge — sees why.
+func (s *Server) pumpChatQueue(taskID string) {
+	s.chatMu.Lock()
+	if s.chatPumping[taskID] {
+		s.chatMu.Unlock()
+		return
+	}
+	if s.chatPumping == nil {
+		s.chatPumping = map[string]bool{}
+	}
+	s.chatPumping[taskID] = true
+	s.chatMu.Unlock()
+	defer func() {
+		s.chatMu.Lock()
+		delete(s.chatPumping, taskID)
+		s.chatMu.Unlock()
+	}()
+
+	for {
+		s.chatMu.Lock()
+		if s.chatBusy[taskID] || len(s.chatQueue[taskID]) == 0 {
+			s.chatMu.Unlock()
+			return
+		}
+		turn := s.chatQueue[taskID][0]
+		s.chatQueue[taskID] = s.chatQueue[taskID][1:]
+		if len(s.chatQueue[taskID]) == 0 {
+			delete(s.chatQueue, taskID)
+		}
+		s.chatMu.Unlock()
+
+		t, ok := s.m.Task(taskID)
+		if !ok {
+			// Task gone: drop this and every remaining queued turn.
+			s.chatMu.Lock()
+			delete(s.chatQueue, taskID)
+			s.chatMu.Unlock()
+			return
+		}
+		mode, _, err := s.admitTaskChatTurn(t, turn)
+		switch {
+		case errors.Is(err, errTaskChatBusy):
+			// A turn was admitted elsewhere between our busy check and admission.
+			// Put this one back at the head; the winner's finish will re-pump.
+			s.chatMu.Lock()
+			s.chatQueue[taskID] = append([]taskChatTurn{turn}, s.chatQueue[taskID]...)
+			s.chatMu.Unlock()
+			return
+		case err != nil:
+			// The task can no longer take this turn. Record why so the queued
+			// message is not silently lost, then move on to the next.
+			if t.Store != nil {
+				s.engine.emitActivity(t, db.Activity{Worker: "mainagent", Kind: "text", IsError: true, Summary: "(queued message dropped: " + err.Error() + ")"})
+			}
+			if turn.Done != nil {
+				turn.Done("", err)
+			}
+			continue
+		}
+		if mode == "rule" {
+			// Rule turns finish synchronously inside admitTaskChatTurn; its
+			// finishTaskChat could not re-pump (this pump holds chatPumping), so
+			// loop here to drain the next turn.
+			continue
+		}
+		// LLM turn admitted: it holds chatBusy now and its finishTaskChat will
+		// re-pump the rest when it ends.
+		return
+	}
+}
+
 func (s *Server) cancelTaskChat(taskID string, cause error) bool {
 	s.chatMu.Lock()
 	cancel := s.chatCancel[taskID]
@@ -6187,11 +6329,16 @@ func (s *Server) finishTaskChat(taskID string, cancel context.CancelCauseFunc) {
 	// still holding chatMu so the reaper cannot observe chatBusy=false with the
 	// old timestamp.
 	s.clearPausedSandboxSeen(taskID)
+	hasQueuedChat := len(s.chatQueue[taskID]) > 0
 	s.chatMu.Unlock()
 	if s.m != nil {
 		if t, ok := s.m.Task(taskID); ok && isTerminalStatus(t.lifecycleSnapshot().Status) {
 			s.releaseFinishedTaskSandbox(taskID)
 		}
+	}
+	// The task is free again: drain the next queued human turn, if any.
+	if hasQueuedChat {
+		go s.pumpChatQueue(taskID)
 	}
 }
 
@@ -6219,11 +6366,23 @@ func (s *Server) stopChat(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 404, "task not found")
 		return
 	}
+	// An explicit stop discards any queued follow-ups too: the user stopped the
+	// conversation, so pending messages should not fire afterwards. Fire their
+	// Done so a waiting bridge gets closure.
+	s.chatMu.Lock()
+	dropped := s.chatQueue[t.ID]
+	delete(s.chatQueue, t.ID)
+	s.chatMu.Unlock()
+	for _, turn := range dropped {
+		if turn.Done != nil {
+			turn.Done("", agent.AbortChatStoppedByUser)
+		}
+	}
 	if !s.cancelTaskChat(t.ID, agent.AbortChatStoppedByUser) {
-		writeJSON(w, 200, map[string]any{"status": "idle"})
+		writeJSON(w, 200, map[string]any{"status": "idle", "dropped_queued": len(dropped)})
 		return
 	}
-	writeJSON(w, 200, map[string]any{"status": "stopping"})
+	writeJSON(w, 200, map[string]any{"status": "stopping", "dropped_queued": len(dropped)})
 }
 
 // fallbackChat is the no-LLM human-steering handler: simple commands + situation summary.
