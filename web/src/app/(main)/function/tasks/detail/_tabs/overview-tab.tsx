@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 
 import { StatusBadge } from "@/components/status-badge";
+import { TaskWorkerControl } from "@/components/task-worker-control";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -1285,6 +1286,8 @@ export function OverviewTab({ taskId }: { taskId: string }) {
           ) : null}
         </CardContent>
       </Card>
+
+      <TaskWorkerControl taskId={taskId} />
 
       {/* Work set */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">

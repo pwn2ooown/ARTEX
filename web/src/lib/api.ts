@@ -419,6 +419,15 @@ export class UnconfirmedTaskCreationError extends Error {}
 const skillFilePath = (skill: string, file: string) =>
   `/skills/${skill}/files/${file.split("/").map(encodeURIComponent).join("/")}`;
 
+// TaskWorkers is a task's effective concurrent worker count: whether it is a
+// per-task override, the global default, and the allowed maximum.
+export type TaskWorkers = {
+  workers: number;
+  overridden: boolean;
+  default: number;
+  max: number;
+};
+
 export const api = {
   previewLLMPolicy: (input: LLMPolicyInput) => post<LLMCachePolicy>("/llm/policy", input),
   // Backend application version (injected via ldflags at release, default "dev").
@@ -535,6 +544,9 @@ export const api = {
   setTaskTurbo: (id: string, turbo: boolean) => patch<Task>(`/tasks/${id}`, { turbo }),
   renameTask: (id: string, name: string) => patch<Task>(`/tasks/${id}`, { name }),
   pinTask: (id: string, pinned: boolean) => patch<Task>(`/tasks/${id}`, { pinned }),
+  taskWorkers: (id: string) => get<TaskWorkers>(`/tasks/${id}/workers`),
+  // workers null/<=0 clears the per-task override (falls back to the global setting).
+  setTaskWorkers: (id: string, workers: number | null) => put<TaskWorkers>(`/tasks/${id}/workers`, { workers }),
   createTaskCategory: (name: string) => post<TaskCategory>("/task-categories", { name }),
   taskCredentials: (id: string) => get<TaskCredential[]>(`/tasks/${id}/credentials`).then((r) => arr(r)),
   addTaskCredential: (id: string, input: TaskCredentialInput) =>

@@ -1,4 +1,9 @@
 {
+  "Worker count": "Número de workers",
+  "Apply": "Aplicar",
+  "Use global ({count})": "Usar global ({count})",
+  "Per-task override · applied to running workers without interrupting them": "Substituição por tarefa · aplicada aos workers em execução sem interrompê-los",
+  "Using the global default · set a value to override for this task": "Usando o padrão global · defina um valor para substituí-lo nesta tarefa",
   "Queued; the main agent will answer it in order": "Na fila; o agente principal responderá na ordem",
   "The main agent is running; your message will be queued. /btw asks a side question now…": "O agente principal está em execução; sua mensagem será enfileirada. /btw faz uma pergunta paralela agora…",
   "Queue message": "Enfileirar mensagem",

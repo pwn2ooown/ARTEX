@@ -1,4 +1,9 @@
 {
+  "Worker count": "Jumlah worker",
+  "Apply": "Terapkan",
+  "Use global ({count})": "Gunakan global ({count})",
+  "Per-task override · applied to running workers without interrupting them": "Penggantian per tugas · diterapkan ke worker yang berjalan tanpa mengganggunya",
+  "Using the global default · set a value to override for this task": "Menggunakan default global · tetapkan nilai untuk menggantinya pada tugas ini",
   "Queued; the main agent will answer it in order": "Masuk antrean; agen utama akan menjawabnya secara berurutan",
   "The main agent is running; your message will be queued. /btw asks a side question now…": "Agen utama sedang berjalan; pesan Anda akan diantrekan. /btw mengajukan pertanyaan sampingan sekarang…",
   "Queue message": "Antrekan pesan",

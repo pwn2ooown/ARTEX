@@ -1,4 +1,9 @@
 {
+  "Worker count": "工作程序數",
+  "Apply": "套用",
+  "Use global ({count})": "使用全域值（{count}）",
+  "Per-task override · applied to running workers without interrupting them": "依任務覆寫 · 立即套用到執行中的工作程序且不中斷其工作",
+  "Using the global default · set a value to override for this task": "正在使用全域預設值 · 設定一個值即可為此任務覆寫",
   "Queued; the main agent will answer it in order": "已加入佇列；主代理會依序回覆",
   "The main agent is running; your message will be queued. /btw asks a side question now…": "主代理執行中；你的訊息將進入佇列。/btw 可立即提出側問…",
   "Queue message": "訊息加入佇列",

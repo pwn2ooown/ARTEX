@@ -72,3 +72,65 @@ func (s *Server) updateTaskMetadata(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, taskDTO(task, s.resolvedTaskStatus(task)))
 }
+
+// taskWorkersPayload is the shape of both the GET and PUT /api/tasks/{id}/workers
+// responses: the effective worker count, whether it is a per-task override, the
+// global default for reference, and the allowed maximum.
+func (s *Server) taskWorkersPayload(taskID string) map[string]any {
+	override, overridden := s.m.TaskWorkerOverride(taskID)
+	effective := override
+	if !overridden {
+		effective = s.m.Workers()
+	}
+	return map[string]any{
+		"workers":    effective,
+		"overridden": overridden,
+		"default":    s.m.Workers(),
+		"max":        maxTaskWorkers,
+	}
+}
+
+// taskWorkers reports a task's effective concurrent worker count.
+func (s *Server) taskWorkers(w http.ResponseWriter, r *http.Request) {
+	taskID := r.PathValue("id")
+	if _, ok := s.m.Task(taskID); !ok {
+		writeErr(w, http.StatusNotFound, "task not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, s.taskWorkersPayload(taskID))
+}
+
+// setTaskWorkers sets or clears a task's per-task worker count and immediately
+// reconciles the running worker pool, so the change takes effect without waiting
+// for the next claim sweep. A null or <=0 "workers" clears the override (the task
+// falls back to the global setting). The value is clamped to maxTaskWorkers.
+func (s *Server) setTaskWorkers(w http.ResponseWriter, r *http.Request) {
+	taskID := r.PathValue("id")
+	t, ok := s.m.Task(taskID)
+	if !ok {
+		writeErr(w, http.StatusNotFound, "task not found")
+		return
+	}
+	var req struct {
+		Workers *int `json:"workers"`
+	}
+	if err := decode(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	n := 0
+	if req.Workers != nil {
+		n = *req.Workers
+	}
+	if n > maxTaskWorkers {
+		writeErr(w, http.StatusBadRequest, fmt.Sprintf("workers must be at most %d", maxTaskWorkers))
+		return
+	}
+	if err := s.m.SetTaskWorkerOverride(taskID, n); err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	// Apply to the live pool at once (a no-op when the task is not running).
+	s.engine.reconcileTaskWorkers(t)
+	writeJSON(w, http.StatusOK, s.taskWorkersPayload(taskID))
+}

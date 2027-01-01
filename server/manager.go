@@ -550,6 +550,9 @@ const (
 	deepSeekWebSearchBackend = "deepseek"
 	// defaultWorkers is the concurrent work-agent count when the setting is unset.
 	defaultWorkers = 3
+	// maxTaskWorkers caps a per-task worker override so a bad value cannot spawn
+	// an unbounded number of worker goroutines / sandboxes on one task.
+	maxTaskWorkers = 50
 	// defaultConcurrencyLimit is the simultaneous-running-task cap when the feature
 	// is enabled but no explicit limit was saved.
 	defaultConcurrencyLimit = 5
@@ -655,6 +658,53 @@ func (m *Manager) SetWorkers(n int) error {
 		return fmt.Errorf("workers must be >0")
 	}
 	return m.pg.SetSetting(settingWorkers, strconv.Itoa(n))
+}
+
+// WorkersForTask returns the concurrent worker count for a task: its own
+// worker_override when set, otherwise the global Workers() default. Read live by
+// the engine, so changing either reconciles the running worker pool without a
+// restart.
+func (m *Manager) WorkersForTask(taskID string) int {
+	if n, ok := m.TaskWorkerOverride(taskID); ok {
+		return n
+	}
+	return m.Workers()
+}
+
+// TaskWorkerOverride returns a task's per-task worker count and whether one is
+// set (worker_override IS NOT NULL and >=1).
+func (m *Manager) TaskWorkerOverride(taskID string) (int, bool) {
+	tid, err := strconv.ParseInt(taskID, 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	var n sql.NullInt64
+	if err := m.pg.QueryRow(`SELECT worker_override FROM tasks WHERE id=$1`, tid).Scan(&n); err != nil {
+		return 0, false
+	}
+	if !n.Valid || n.Int64 < 1 {
+		return 0, false
+	}
+	return int(n.Int64), true
+}
+
+// SetTaskWorkerOverride sets (n>=1, clamped to maxTaskWorkers) or clears (n<=0)
+// a task's per-task worker count. The caller nudges the engine to reconcile the
+// running pool. It does not resume a paused or settled task.
+func (m *Manager) SetTaskWorkerOverride(taskID string, n int) error {
+	tid, err := strconv.ParseInt(taskID, 10, 64)
+	if err != nil {
+		return fmt.Errorf("invalid task id %q", taskID)
+	}
+	if n < 1 {
+		_, err := m.pg.Exec(`UPDATE tasks SET worker_override=NULL WHERE id=$1`, tid)
+		return err
+	}
+	if n > maxTaskWorkers {
+		n = maxTaskWorkers
+	}
+	_, err = m.pg.Exec(`UPDATE tasks SET worker_override=$2 WHERE id=$1`, tid, n)
+	return err
 }
 
 // Enrich returns the asset auto-completion engine (may be nil if init failed).

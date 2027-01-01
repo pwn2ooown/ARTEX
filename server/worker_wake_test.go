@@ -24,7 +24,7 @@ func (f *banFixture) idleWorkers(n int, poll time.Duration) (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	var loops sync.WaitGroup
 	for i := range n {
-		loops.Go(func() { f.e.workerLoop(ctx, f.task, fmt.Sprint("work#", i+1)) })
+		loops.Go(func() { f.e.workerLoop(ctx, f.task, fmt.Sprint("work#", i+1), nil) })
 	}
 	stop = func() {
 		f.t.Helper()

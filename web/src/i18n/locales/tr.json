@@ -1,4 +1,9 @@
 {
+  "Worker count": "Worker sayısı",
+  "Apply": "Uygula",
+  "Use global ({count})": "Genel değeri kullan ({count})",
+  "Per-task override · applied to running workers without interrupting them": "Göreve özel geçersiz kılma · çalışan worker'lara kesintiye uğratmadan uygulanır",
+  "Using the global default · set a value to override for this task": "Genel varsayılan kullanılıyor · bu görev için geçersiz kılmak üzere bir değer girin",
   "Queued; the main agent will answer it in order": "Sıraya alındı; ana aracı sırayla yanıtlayacak",
   "The main agent is running; your message will be queued. /btw asks a side question now…": "Ana aracı çalışıyor; mesajınız sıraya alınacak. /btw şimdi bir yan soru sorar…",
   "Queue message": "Mesajı sıraya al",

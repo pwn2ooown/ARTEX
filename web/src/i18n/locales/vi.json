@@ -1,4 +1,9 @@
 {
+  "Worker count": "Số lượng worker",
+  "Apply": "Áp dụng",
+  "Use global ({count})": "Dùng giá trị chung ({count})",
+  "Per-task override · applied to running workers without interrupting them": "Ghi đè theo tác vụ · áp dụng cho các worker đang chạy mà không làm gián đoạn chúng",
+  "Using the global default · set a value to override for this task": "Đang dùng mặc định chung · đặt một giá trị để ghi đè cho tác vụ này",
   "Queued; the main agent will answer it in order": "Đã đưa vào hàng đợi; tác nhân chính sẽ trả lời theo thứ tự",
   "The main agent is running; your message will be queued. /btw asks a side question now…": "Tác nhân chính đang chạy; tin nhắn của bạn sẽ được xếp hàng đợi. /btw đặt câu hỏi phụ ngay…",
   "Queue message": "Xếp tin nhắn vào hàng đợi",

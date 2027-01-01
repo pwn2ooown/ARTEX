@@ -231,6 +231,20 @@ type taskRuntime struct {
 	ctx    context.Context
 	cancel context.CancelCauseFunc
 	wg     sync.WaitGroup
+	// Live worker bookkeeping for elastic per-task scaling, guarded by
+	// e.runtimeMu. workers holds one handle per live worker goroutine; workerSeq
+	// is a monotonic id so a worker spawned after a shrink never reuses the name
+	// of a predecessor that is still draining its last intent.
+	workers   []*workerHandle
+	workerSeq int
+}
+
+// workerHandle tracks one live worker goroutine. Closing retire asks that worker
+// to exit at the top of its loop — only after its current intent has fully
+// settled, so no claim is ever dropped. retire is never sent on, only closed.
+type workerHandle struct {
+	seq    int
+	retire chan struct{}
 }
 
 type workExecution struct {
@@ -435,6 +449,64 @@ func runTaskRoutine(rt *taskRuntime, fn func(context.Context)) {
 		defer rt.wg.Done()
 		fn(rt.ctx)
 	}()
+}
+
+// spawnWorkerLocked starts one worker goroutine for the task and records its
+// handle. The caller MUST hold e.deleteMu.RLock (with !IsDeleting checked) and
+// e.runtimeMu, and have confirmed the runtime is not draining and is still the
+// current runtime for the task — the same WaitGroup.Add discipline as
+// registerTaskRoutines, so StopTask's wg.Wait cannot race the Add. Starting the
+// goroutine under the locks is safe: workerLoop takes neither mutex at startup.
+func (e *Engine) spawnWorkerLocked(rt *taskRuntime, t *Task) {
+	rt.workerSeq++
+	seq := rt.workerSeq
+	retire := make(chan struct{})
+	rt.workers = append(rt.workers, &workerHandle{seq: seq, retire: retire})
+	rt.wg.Add(1)
+	name := fmt.Sprintf("work#%d", seq)
+	go func() {
+		defer rt.wg.Done()
+		e.workerLoop(rt.ctx, t, name, retire)
+	}()
+}
+
+// reconcileTaskWorkers grows or shrinks the task's live worker pool to match
+// WorkersForTask (its per-task override, else the global setting). It also does
+// the initial spawn (from zero) when runAdmitted calls it. Growing spawns new
+// workers; shrinking closes the highest-seq workers' retire channels so they
+// exit after finishing their current intent — never mid-intent, so no claim is
+// dropped. LLM-free; called each claimSweep tick and immediately on a setting
+// change. The whole read-count-then-mutate runs under e.runtimeMu so two
+// concurrent triggers cannot both spawn the same deficit. A floor of one live
+// worker is always kept.
+func (e *Engine) reconcileTaskWorkers(t *Task) {
+	want := e.m.WorkersForTask(t.ID)
+	if want < 1 {
+		want = 1
+	}
+	if want > maxTaskWorkers {
+		want = maxTaskWorkers
+	}
+	e.deleteMu.RLock()
+	defer e.deleteMu.RUnlock()
+	if e.IsDeleting(t.ID) {
+		return
+	}
+	e.runtimeMu.Lock()
+	defer e.runtimeMu.Unlock()
+	rt := e.runtimes[t.ID]
+	if rt == nil || e.draining {
+		return
+	}
+	for len(rt.workers) < want {
+		e.spawnWorkerLocked(rt, t)
+	}
+	for len(rt.workers) > want {
+		last := len(rt.workers) - 1
+		h := rt.workers[last]
+		rt.workers = rt.workers[:last]
+		close(h.retire)
+	}
 }
 
 // Wait blocks until the task goroutines registered at the moment of the call,
@@ -1404,7 +1476,6 @@ func (e *Engine) runAdmitted(ctx context.Context, t *Task) bool {
 			Summary: "sandbox=off: task running without container sandbox (ARTEX_SANDBOX=off)",
 		})
 	}
-	workers := e.m.Workers()
 	e.deleteMu.RLock()
 	if e.IsDeleting(t.ID) {
 		e.deleteMu.RUnlock()
@@ -1415,7 +1486,9 @@ func (e *Engine) runAdmitted(ctx context.Context, t *Task) bool {
 		t.Notify() // already running — just nudge a planning round
 		return true
 	}
-	rt := e.registerTaskRoutines(ctx, t.ID, 2+workers)
+	// Register the two fixed routines (planner + claim sweep) here; the elastic
+	// worker pool is registered per worker by reconcileTaskWorkers below.
+	rt := e.registerTaskRoutines(ctx, t.ID, 2)
 	e.deleteMu.RUnlock()
 	if rt == nil {
 		e.started.Delete(t.ID)
@@ -1438,10 +1511,10 @@ func (e *Engine) runAdmitted(ctx context.Context, t *Task) bool {
 	e.touch(t.ID)
 	runTaskRoutine(rt, func(loopCtx context.Context) { e.plannerLoop(loopCtx, t) })
 	runTaskRoutine(rt, func(loopCtx context.Context) { e.claimSweepLoop(loopCtx, t, db.IntentClaimHeartbeatInterval) })
-	for i := range workers {
-		name := fmt.Sprintf("work#%d", i+1)
-		runTaskRoutine(rt, func(loopCtx context.Context) { e.workerLoop(loopCtx, t, name) })
-	}
+	// Spawn the initial worker pool sized to the task's worker count (its
+	// per-task override, else the global setting). The same call, run each claim
+	// sweep and on a setting change, later grows or shrinks the live pool.
+	e.reconcileTaskWorkers(t)
 	e.startDeadlineCoordinator(ctx, t) // task-level timeout timer (only when timeout>0; deduplicated)
 	// Kick the first planning round only when there are no active intents at all
 	// (open+running). For a task with seeded intents: the seed is already open, or the
@@ -1507,7 +1580,7 @@ func (e *Engine) finishedWorkNeedsPlan(t *Task, finished []int64) bool {
 		return false
 	}
 	running, ready, err := t.Store.WorkerLoad()
-	if err != nil || (ready == 0 && running < e.m.Workers()) {
+	if err != nil || (ready == 0 && running < e.m.WorkersForTask(t.ID)) {
 		return true
 	}
 	seen, _ := e.planSeen.Load(t.ID)
@@ -2120,6 +2193,9 @@ func (e *Engine) claimSweepLoop(ctx context.Context, t *Task, interval time.Dura
 		} else if n > 0 {
 			log.Printf("[engine] task %s returned %d expired intent claims to open", t.ID, n)
 		}
+		// Keep the live worker pool sized to the task's current worker count.
+		// LLM-free; a setting change also nudges this directly for immediacy.
+		e.reconcileTaskWorkers(t)
 	}
 }
 
@@ -2209,10 +2285,15 @@ func (e *Engine) waitForWork(ctx context.Context, store *db.ExplorationStore, be
 	return false
 }
 
-func (e *Engine) workerLoop(ctx context.Context, t *Task, name string) {
+func (e *Engine) workerLoop(ctx context.Context, t *Task, name string, retire <-chan struct{}) {
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-retire:
+			// Voluntary retirement from a pool shrink. Observed only here, at the
+			// loop top, so the previous iteration's intent has already fully
+			// settled (runIntent returned) — no claimed intent is ever dropped.
 			return
 		default:
 		}

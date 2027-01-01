@@ -575,6 +575,9 @@ CREATE TABLE IF NOT EXISTS tasks (
     queue_mode     TEXT NOT NULL DEFAULT '',
     worker_memory_profile TEXT NOT NULL DEFAULT 'standard'
                      CHECK (worker_memory_profile IN ('standard','heavy')),
+    -- Per-task concurrent worker count. NULL = use the global `workers` setting.
+    -- Applied live: the engine reconciles the running worker pool to this value.
+    worker_override INTEGER CHECK (worker_override IS NULL OR worker_override > 0),
     llm_profile_id BIGINT REFERENCES llm_profiles(id) ON DELETE SET NULL,
     active_llm_profile_id BIGINT REFERENCES llm_profiles(id) ON DELETE SET NULL,
     llm_chain_revision BIGINT NOT NULL DEFAULT 0,

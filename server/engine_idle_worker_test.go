@@ -36,7 +36,7 @@ func TestIdleWorkerLoopDoesNotResolveAgents(t *testing.T) {
 				})
 				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 				defer cancel()
-				e.workerLoop(ctx, task, "worker-1")
+				e.workerLoop(ctx, task, "worker-1", nil)
 				if (resolved > 0) != tc.want {
 					t.Errorf("agents resolved %d times in one minute, want resolved=%v", resolved, tc.want)
 				}
@@ -58,7 +58,7 @@ func TestWorkerLoopDoesNotClaimForTaskEndedMeanwhile(t *testing.T) {
 		})
 		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 		defer cancel()
-		e.workerLoop(ctx, task, "worker-1")
+		e.workerLoop(ctx, task, "worker-1", nil)
 		if ctx.Err() == nil {
 			t.Error("the worker went on to claim work of a task that had ended")
 		}
